@@ -1,0 +1,139 @@
+<title>Trading LLM: backtester do WIN</title>
+<meta name="claude:search" content="Painel da pesquisa de estratégias do mini índice (WIN) em 2025 com capital inicial de R$ 1.000: ranking das estratégias com capital final, retorno, drawdown, fator de lucro e acerto nos blocos IS e OOS, mapas por dia da semana e horário, premissas de execução real e diário das rodadas. Abaixo, o pacote de código do projeto trading-llm.">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: painel de pesquisa no topo (resumo → ranking → mapas → premissas → diário), pacote de código abaixo. */
+:root{--bg:#d5dbe0;--pan:#fff;--ink:#0b0d0f;--mut:#4a5258;--line:#b9c1c8;--red:#e8251a;--pos:#13753a;--neg:#b3261e;--warn:#8a5a00;
+--f-disp:"Inter Tight",Inter,system-ui,sans-serif;--f-body:Inter,system-ui,sans-serif;--f-num:"JetBrains Mono",ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16191c;--pan:#1f2327;--ink:#f2f4f5;--mut:#9aa3aa;--line:#353b41;--pos:#4cc47a;--neg:#ff7a6e;--warn:#e0b24a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#16191c;--pan:#1f2327;--ink:#f2f4f5;--mut:#9aa3aa;--line:#353b41;--pos:#4cc47a;--neg:#ff7a6e;--warn:#e0b24a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f-body);overflow-x:clip}
+main{max-width:1100px;margin:auto;padding:24px 16px 64px}
+h1,h2,h3{font-family:var(--f-disp);line-height:1.08;text-wrap:balance}
+h1{font-size:clamp(30px,5.5vw,46px);margin:8px 0 10px}
+h2{font-size:24px;margin:0 0 6px}
+h3{font-size:17px;margin:0 0 8px}
+.eyebrow{font:600 12px var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--red)}
+.lead{color:var(--mut);max-width:68ch;margin:0}
+.num,td,th{font-variant-numeric:tabular-nums}
+a{color:var(--ink)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Painel */
+#painel{display:grid;gap:22px;margin-bottom:48px}
+.topo{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:baseline;justify-content:space-between}
+.status{display:inline-flex;align-items:center;gap:8px;font:600 13px var(--f-num);padding:6px 12px;border-radius:999px;background:var(--pan);border:1px solid var(--line)}
+.status i{width:9px;height:9px;border-radius:50%;background:var(--mut)}
+.status[data-s="rodando"] i{background:var(--red);animation:pulsa 1.6s infinite}
+.status[data-s="concluída"] i{background:var(--pos)}
+@keyframes pulsa{50%{opacity:.25}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--pan);border-radius:6px;padding:12px 14px;display:grid;gap:2px}
+.kpi b{font:600 22px var(--f-num)}
+.kpi span{font-size:12px;color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
+.bloco{background:var(--pan);border-radius:6px;padding:16px}
+.bloco > p{color:var(--mut);margin:0 0 12px;max-width:75ch}
+.tab{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font:13px var(--f-num)}
+th{font:600 11px var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--mut);text-align:right;padding:6px 8px;border-bottom:2px solid var(--line);white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,th.l,td.l{text-align:left}
+td.l{white-space:normal;min-width:180px}
+tr.cab td{font:600 11px var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--red);background:transparent;padding-top:14px}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.pill{display:inline-block;font:600 11px var(--f-body);letter-spacing:.04em;padding:3px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.pill.aprovada{color:var(--pos)}.pill.reprovada{color:var(--neg)}.pill.teste{color:var(--warn)}
+.tese{display:block;font:12px/1.4 var(--f-body);color:var(--mut);margin-top:2px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+ul.prem{margin:0;padding-left:18px;display:grid;gap:6px;max-width:80ch}
+ol.log{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ol.log li{display:grid;grid-template-columns:150px 1fr;gap:12px;font-size:14px}
+ol.log time{font:12px var(--f-num);color:var(--mut);padding-top:2px}
+@media (max-width:560px){ol.log li{grid-template-columns:1fr;gap:0}}
+.vazio{color:var(--mut);font-style:italic;margin:0}
+.leg{font-size:12px;color:var(--mut);margin:10px 0 0}
+
+/* Pacote de código */
+pre{overflow-x:auto;background:var(--pan);padding:14px;border-radius:6px;font:13px/1.5 var(--f-num);max-height:420px}
+.cmd{background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:6px;font-family:var(--f-num);font-size:14px;overflow-wrap:anywhere}
+.f{background:var(--pan);border-left:6px solid var(--red);margin:28px 0;padding:4px 16px 16px;border-radius:6px}
+.f h2{font-size:22px;margin:14px 0 4px}.f p{margin:0 0 10px;color:var(--mut)}.f pre{background:var(--bg)}
+.bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+button{font:600 15px var(--f-body);min-height:44px;padding:0 18px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer}
+hr{border:0;border-top:2px solid var(--line);margin:8px 0 32px}
+</style>
+<main>
+<section id="painel" aria-label="Painel da pesquisa">
+  <div class="topo">
+    <div>
+      <div class="eyebrow">Pesquisa WIN 2025 · capital inicial R$ 1.000</div>
+      <h1>Painel da pesquisa</h1>
+      <p class="lead" id="p-lead">Carregando o painel…</p>
+    </div>
+    <span class="status" id="p-status" data-s=""><i></i><span>…</span></span>
+  </div>
+  <div class="kpis" id="p-kpis"></div>
+  <div class="bloco">
+    <h2>Ranking das estratégias</h2>
+    <p>Cada estratégia começa com R$ 1.000 no início do bloco, sem aporte e sem retirada. O número de contratos sai do caixa do momento, pela regra de margem da casa. Ordenado pelo resultado do OOS, depois pelo IS. A reserva (set–dez) não é tocada.</p>
+    <div class="tab"><table id="p-rank"></table></div>
+    <p class="leg">lucro/DD = líquido ÷ pior queda em R$. Sem trade = pregões em que a estratégia não operou (janela muito parada mede a restrição, não a estratégia). p = chance de a média diária ser zero ou negativa, por reamostragem de dias (abaixo de 0,10 passa). Acerto só indica vantagem acima do breakeven da própria estratégia.</p>
+  </div>
+  <div class="grid2" id="p-mapas"></div>
+  <div class="grid2">
+    <div class="bloco"><h2>Premissas de execução</h2><ul class="prem" id="p-prem"></ul></div>
+    <div class="bloco"><h2>Diário das rodadas</h2><ol class="log" id="p-log"></ol></div>
+  </div>
+</section>
+
+<hr>
+<h2 style="font-size:clamp(24px,4vw,32px)">Pacote de código</h2>
+<p class="lead">Quatro arquivos do projeto trading-llm. Peça ao Claude Code para ler este artefato e criar os arquivos na pasta do projeto.</p>
+<p class="cmd">Leia o artefato "Trading LLM: backtester do WIN" e crie os arquivos README.md, backtester.py, exemplo.py e baixar_win_m1.py numa pasta trading-llm.</p>
+<div id="files"></div>
+</main>
+<script>{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const br=(v,d=2)=>v==null||v===''?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const rs=v=>v==null?'—':'R$ '+br(v);
+const pct=v=>v==null?'—':br(v,1)+'%';
+const cls=v=>v==null?'':(v>0?'pos':v<0?'neg':'');
+const pill=v=>{const k=/aprov/i.test(v)?'aprovada':/reprov/i.test(v)?'reprovada':'teste';return `<span class="pill ${k}">${esc(v)}</span>`};
+
+function linha(m){
+  if(!m) return '<td>—</td>'.repeat(10);
+  return `<td class="${cls(m.liquido)}">${rs(m.capital_final)}</td><td class="${cls(m.retorno_pct)}">${pct(m.retorno_pct)}</td>`+
+  `<td>${pct(m.maxdd_pct)}</td><td>${br(m.lucro_dd)}</td><td>${br(m.fator_lucro)}</td><td>${pct(m.win_pct)}</td>`+
+  `<td>${m.trades??'—'}</td><td>${m.sem_trade??'—'}/${m.pregoes??'—'}</td><td>${pct(m.meses_pos_pct)}</td><td>${m.p_dia==null?'—':br(m.p_dia,2)}</td>`;
+}
+function render(p){
+  $('p-lead').textContent=p.lead||'';
+  const st=$('p-status');st.dataset.s=p.status||'';st.querySelector('span').textContent=(p.status||'—')+' · '+(p.atualizado||'');
+  const r=p.resumo||{};
+  $('p-kpis').innerHTML=[
+    [rs(p.capital_inicial),'capital inicial'],
+    [r.testadas??0,'estratégias testadas'],
+    [r.aprovadas_is??0,'passaram no IS'],
+    [r.aprovadas_oos??0,'confirmadas no OOS'],
+    [r.melhor_oos?rs(r.melhor_oos):'—','melhor capital final OOS'],
+    [r.rodada??0,'rodada atual']
+  ].map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
+  const E=(p.estrategias||[]).slice().sort((a,b)=>((b.oos?.capital_final??-1e9)-(a.oos?.capital_final??-1e9))||((b.is?.capital_final??-1e9)-(a.is?.capital_final??-1e9)));
+  const head=`<thead><tr><th>Estratégia</th><th>Bloco</th><th>Capital final</th><th>Retorno</th><th>MaxDD</th><th>Lucro/DD</th><th>Fator lucro</th><th>Acerto</th><th>Trades</th><th>Sem trade</th><th>Meses +</th><th>p</th><th>Situação</th></tr></thead>`;
+  $('p-rank').innerHTML=head+'<tbody>'+(E.length?E.map(e=>
+    `<tr><td class="l" rowspan="2"><b>${esc(e.nome)}</b><span class="tese">${esc(e.tese)}</span></td><td>IS</td>${linha(e.is)}<td rowspan="2">${pill(e.veredito)}${e.motivo?`<span class="tese">${esc(e.motivo)}</span>`:''}</td></tr>`+
+    `<tr><td>OOS</td>${linha(e.oos)}</tr>`).join(''):`<tr><td colspan="13" class="l"><p class="vazio">A primeira rodada ainda está rodando. As estratégias aparecem aqui assim que o IS de cada uma termina.</p></td></tr>`)+'</tbody>';
+  $('p-mapas').innerHTML=(p.mapas||[]).map(m=>`<div class="bloco"><h3>${esc(m.titulo)}</h3>${m.nota?`<p>${esc(m.nota)}</p>`:''}<div class="tab"><table><thead><tr>${m.colunas.map((c,i)=>`<th${i?'':' class="l"'}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${m.linhas.map(l=>`<tr>${l.map((v,i)=>`<td class="${i?cls(typeof v==='number'?v:null):'l'}">${typeof v==='number'?br(v):esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('');
+  $('p-prem').innerHTML=(p.premissas||[]).map(x=>`<li>${esc(x)}</li>`).join('');
+  $('p-log').innerHTML=(p.log||[]).slice().reverse().map(l=>`<li><time>${esc(l.quando)}</time><span>${esc(l.texto)}</span></li>`).join('')||'<li><span class="vazio">Sem registros ainda.</span></li>';
+}
+fetch('painel.json',{cache:'no-store'}).then(r=>r.json()).then(render).catch(()=>{$('p-lead').textContent='O painel não carregou. Recarregue a página.'});
+
+const F=[["README.md","Arquitetura, custos e próximos passos."],["backtester.py","Motor de teste: execução no candle seguinte, zeragem diária, custos, detecção de vazamento, métricas, baseline aleatório e Sharpe deflacionado."],["exemplo.py","Exemplo de uso com uma estratégia simples e uma estratégia que olha o futuro."],["baixar_win_m1.py","Baixa o histórico de 1 minuto do WIN pelo MetaTrader 5."]];
+const box=$('files');
+box.innerHTML=F.map(([n,d],i)=>`<section class="f"><h2>${n}</h2><p>${d}</p><div class="bar"><button id="c${i}">Copiar</button><a href="${n}">Abrir arquivo bruto</a></div><pre id="p${i}">Carregando…</pre></section>`).join('');
+F.forEach(([n],i)=>{fetch(n).then(r=>r.text()).then(t=>{$('p'+i).textContent=t;$('c'+i).onclick=e=>{navigator.clipboard.writeText(t).then(()=>e.target.textContent='Copiado',()=>e.target.textContent='Falhou')}}).catch(()=>$('p'+i).textContent='Não carregou.')});
+}</script>

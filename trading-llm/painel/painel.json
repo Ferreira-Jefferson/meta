@@ -1,0 +1,77 @@
+{
+ "status": "preparando",
+ "atualizado": "15/12/2026 22:38",
+ "lead": "O pesquisador cria estratégias para o WIN em candles de 1 minuto e testa cada uma em 2025 como se fosse operação real. Só o IS (jan–abr) é usado para decidir; o OOS (mai–ago) confirma; a reserva (set–dez) fica guardada para o caso de o OOS ser contaminado.",
+ "capital_inicial": 1000,
+ "resumo": {
+  "testadas": 3,
+  "estrategias": 1,
+  "aprovadas_is": 0,
+  "aprovadas_oos": 0,
+  "melhor_oos": null,
+  "rodada": 0
+ },
+ "estrategias": [
+  {
+   "nome": "momentum_abertura (a)",
+   "tese": "O primeiro deslocamento de N pontos a partir da abertura, até as 11h, define o lado do dia. Entra por limite no nível rompido, stop móvel à distância fixa, sem alvo; zera às 18:20.",
+   "variantes": 3,
+   "params": {},
+   "is": {
+    "capital_final": 1547.5,
+    "retorno_pct": 54.75,
+    "liquido": 547.5,
+    "maxdd_pct": 70.0,
+    "maxdd_rs": -767.0,
+    "lucro_dd": 0.71,
+    "fator_lucro": 1.23,
+    "win_pct": 42.9,
+    "breakeven_pct": 37.9,
+    "trades": 49,
+    "pregoes": 81,
+    "sem_trade": 32,
+    "meses_pos_pct": 50.0,
+    "pior_mes": -658.0,
+    "pior_dia": -183.0,
+    "dias_abaixo_100": 8,
+    "sharpe_anual": 0.85,
+    "p_dia": 0.316,
+    "contratos_max": 2,
+    "correcoes_barra_fill": 0
+   },
+   "oos": null,
+   "veredito": "reprovada no IS",
+   "motivo": "p 0.32 (indistinguível do acaso); queda de 70%"
+  }
+ ],
+ "mapas": [],
+ "premissas": [
+  "Capital inicial de R$ 1.000 no 1º pregão de cada bloco, sem aporte e sem retirada. Os contratos crescem e encolhem com o caixa pela escada de risco da casa: 1 contrato até R$ 800, 2 até R$ 2.400, 3 até R$ 6.667.",
+  "Entrada só por ordem-limite com prazo, nunca a mercado. Alvo por ordem-limite real. Stop a mercado, a única exceção. Stop obrigatório em toda entrada.",
+  "Fila: a limite só preenche depois que negociou na frente dela o volume de um minuto típico do IS (~31 mil contratos). O WIN não tem calibração de fila contra extrato real, então esta é uma premissa prudente, não uma medição.",
+  "Minuto ambíguo: quando a mesma barra de 1 minuto toca o stop e o alvo, conta stop. Trade cuja barra de preenchimento já tocou o stop é refeito como stop.",
+  "Custos: R$ 0,50 por contrato ida e volta; 1 tick de derrapagem no stop e na zeragem. O Simulador.mqh do projeto sorteia em média menos que isso.",
+  "Horário: entradas novas das 09:05 às 17:30; zeragem obrigatória às 18:20, antes do call. Nada no leilão de abertura, nada passa a noite. Stop diário: perdeu 10% do caixa do dia, para de entrar.",
+  "Sem ticks reais de 2025 (o MetaTrader só guarda as últimas semanas). As finalistas serão conferidas no Testador do MT5 com ticks reais da corretora.",
+  "Blocos de 2025: IS jan–abr (81 pregões) decide; OOS mai–ago (85) confirma a variante escolhida, sem ajuste; reserva set–dez (84) fica guardada. Régua escrita antes de qualquer resultado.",
+  "Passa no IS: termina acima de R$ 1.000, ≥ 30 trades, opera em ≥ 40% dos pregões, fator de lucro ≥ 1,15, p < 0,10, queda ≤ 50%. Confirma no OOS: acima de R$ 1.000, p < 0,10 após correção por múltiplos testes."
+ ],
+ "log": [
+  {
+   "quando": "15/12 22:20",
+   "texto": "Base do WIN atualizada pelo MetaTrader até 15/12/2026. 2025 completo: 250 pregões."
+  },
+  {
+   "quando": "15/12 22:27",
+   "texto": "Commit 954eee8: pacote trading-llm, gerador dos blocos de 2025 e pregões novos da base."
+  },
+  {
+   "quando": "15/12 22:35",
+   "texto": "Painel publicado. Montando o pesquisador sobre o motor intraday do projeto (execução real: limite na entrada e no alvo, fila calibrada)."
+  },
+  {
+   "quando": "15/12 22:38",
+   "texto": "Pesquisador pronto e testado com a estratégia de exemplo (momentum da abertura): ~12 s por variante. Exemplo reprovado no IS: p 0,32 e queda de 70%."
+  }
+ ]
+}
