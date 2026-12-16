@@ -100,3 +100,6 @@ meta-quantum/
 # caches/runtime de olhar_para_tras
 scripts/daytrade/olhar_para_tras/__pycache__/
 scripts/daytrade/olhar_para_tras/llm_cache.jsonl
+
+# MT5: binarios compilados (nascem no repo via juncao Experts\meta -> mt5)
+*.ex5

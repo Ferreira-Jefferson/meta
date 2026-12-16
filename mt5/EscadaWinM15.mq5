@@ -44,6 +44,7 @@
 #include "EscadaWinM15/Registro.mqh"
 #include "EscadaWinM15/Caixa.mqh"
 #include "EscadaWinM15/Grafico.mqh"
+#include "Simulador/Simulador.mqh"   // operação manual acoplada; só no Testador
 
 input double Lotes       = 1;          // Contratos por operação
 input ulong  MagicNumber = 41041015;   // Código que identifica as ordens deste robô
@@ -119,6 +120,7 @@ int OnInit()
    ZeraBarras(); ZeraIndicadores();            // troca de tempo gráfico reaproveita as globais
    g_ult_minuto = 0;
    GraficoInicia();
+   if(MQLInfoInteger(MQL_TESTER)) Sim::Init();
    g_ult_m1 = TimeCurrent() - DIAS_AQUECIMENTO * SEG_DIA;
    Sincroniza(false);
    PrintFormat("EscadaWinM15 v4.1 pronto: %d barras M15 de aquecimento, H4 com %d blocos.", g_nbarras, g_h4.n);
@@ -128,6 +130,7 @@ int OnInit()
 
 void OnTick()
 {
+   if(MQLInfoInteger(MQL_TESTER)) Sim::Tick();
    datetime agora = TimeCurrent();
    if(agora >= HoraCorte(DiaDe(agora))) FazCorte(MagicNumber);   // fim do dia: nada fica aberto
    datetime minuto = agora - (agora % 60);
@@ -142,4 +145,10 @@ void OnDeinit(const int reason)
    GravaNegocios(MagicNumber);
    Comment("");
    GraficoLimpa();
+   if(MQLInfoInteger(MQL_TESTER)) Sim::Deinit();
+}
+
+void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &req, const MqlTradeResult &res)
+{
+   if(MQLInfoInteger(MQL_TESTER)) Sim::Negocio(t, req, res);
 }

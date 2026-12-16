@@ -7,11 +7,11 @@
 #define WINMAESTRO_INPUTS_MQH
 
 input group "Maestro"
-input bool Ativo_GB = true;   // WinGapBarra1 ligado (desligado: nao abre nada novo; gere o que tiver ate' zerar)
+input bool Ativo_GB = false;  // WinGapBarra1 DESLIGADO (2026-11-26: robo ruim, forward -R$1.910, 15% acerto; removido do maestro)
 input bool Ativo_CM = true;   // WinCincoMedias ligado
-input bool Ativo_DM = true;   // WinDeslocamentoMatinal ligado
+input bool Ativo_DM = false;  // WinDeslocamentoMatinal DESLIGADO (2026-11-26: robo ruim, forward -R$584, 0% acerto; removido do maestro)
 input bool Ativo_RE = true;   // WinRetanguloEma34 ligado
-input bool Ativo_C1 = true;   // Win_c1 ligado
+input bool Ativo_C1 = false;  // Win_c1 DESLIGADO (2026-11-26: robo ruim, forward -R$319, 11% acerto; removido do maestro)
 input double Risco_Capital = 1000;     // Capital da parada diaria, em R$ (fixo; nao e' o saldo da corretora)
 input double Risco_PerdaDiaPct = 10.0; // Parada diaria: resultado liquido realizado do dia dos robos <= -isto % do capital -> sem entrada nova ate' o pregao seguinte (0 = desligada)
 
@@ -112,6 +112,6 @@ input double C1_BreakEvenColchaoPts = 7.0; // Break-even: fecha a mercado se o r
 input double C1_NaoOperarGapATR = 1.0; // Z8: nao abre posicao nova no dia em que |abertura - fechamento anterior| >= N x ATR14 D1 (0 = desliga)
 
 input group "EscadaWinM15"
-input bool Ativo_ES = true;   // EscadaWinM15 (escada de topos e fundos M15, robo ES) ligado (desligado: nao abre nada novo)
+input bool Ativo_ES = false;  // EscadaWinM15 DESLIGADO (2026-11-26: robo ruim, forward -R$200, 36% acerto; removido do maestro)
 
 #endif
