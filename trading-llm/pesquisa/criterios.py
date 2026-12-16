@@ -50,3 +50,25 @@ def falhas_oos(m: dict) -> list[str]:
     if m["p_dia"] > OOS["p_dia_max"]:
         f.append(f"p {m['p_dia']:.2f} no OOS")
     return f
+
+
+# ---------------------------------------------------------------- validação (2026 e 2024), escrita em 15/12/2026
+# Só a variante confirmada no OOS chega aqui. Nada é ajustado nestes blocos.
+# Um bloco "passa" se o resultado SEM os dias extremos do mercado for positivo e a conta não zerou.
+# Aprovada na validação: nota ponderada >= 0,65 (pesos de dados.PESOS, recência pesa mais) E o bloco mais
+# recente (2026c) passa. O mais recente é o que mais se parece com o mercado de hoje.
+NOTA_MIN = 0.65
+
+
+def bloco_passa(m: dict) -> bool:
+    return (not m["zerado"]) and m.get("liquido_dias_normais", m["liquido"]) > 0 and m["trades"] >= 10
+
+
+def nota_validacao(por_bloco: dict, pesos: dict) -> tuple[float, bool]:
+    """(nota ponderada dos blocos já rodados, aprovada?). Só aprova com todos os blocos rodados."""
+    rodados = {b: m for b, m in por_bloco.items() if b in pesos and m}
+    if not rodados:
+        return 0.0, False
+    nota = sum(pesos[b] for b, m in rodados.items() if bloco_passa(m)) / sum(pesos[b] for b in rodados)
+    completo = set(rodados) == set(pesos)
+    return round(nota, 3), completo and nota >= NOTA_MIN and bloco_passa(rodados.get("2026c", {}) or {"zerado": True, "liquido": 0, "trades": 0})

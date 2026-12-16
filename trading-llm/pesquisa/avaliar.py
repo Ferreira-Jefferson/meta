@@ -25,6 +25,7 @@ import pandas as pd
 from pesquisa import dados  # noqa: F401  (põe src/ no sys.path)
 from backtest.intraday.engine import run_intraday_backtest  # noqa: E402
 from backtest.intraday.profiles import config_for, profile_for  # noqa: E402
+from pesquisa.base import REGRA  # noqa: E402
 
 CAPITAL = 1000.0
 BRT = dados.BRT
@@ -70,12 +71,24 @@ def _p_bootstrap(diario: np.ndarray, n: int = 4000, semente: int = 7) -> float:
     return float((medias <= 0).mean())
 
 
-def metricas(pnls: list[float], trades, datas: list[date]) -> dict:
+def operacoes(pnls: list[float], trades) -> pd.DataFrame:
+    """Uma linha por OPERAÇÃO: as fatias de saída da mesma entrada (alvo fatiado, 1 contrato por fatia)
+    são somadas. Sem isso, 2 contratos viram 2 "trades" e inflam contagem e acerto."""
     t = pd.DataFrame({"pnl": pnls,
                       "entrada": [x.entry_ts - BRT for x in trades],
                       "lado": [x.side for x in trades],
                       "qtd": [x.quantity for x in trades],
-                      "saida": [str(x.exit_reason).split(".")[-1].lower() for x in trades]})
+                      "saida": [str(x.exit_detail or x.exit_reason).split(".")[-1].lower() for x in trades],
+                      "fim": [x.exit_ts for x in trades]})
+    if t.empty:
+        return t
+    t = t.sort_values(["entrada", "fim"])
+    return t.groupby(["entrada", "lado"], as_index=False).agg(
+        pnl=("pnl", "sum"), qtd=("qtd", "sum"), saida=("saida", "last"))
+
+
+def metricas(pnls: list[float], trades, datas: list[date]) -> dict:
+    t = operacoes(pnls, trades)
     diario = t.groupby(t["entrada"].dt.date)["pnl"].sum().reindex(datas, fill_value=0.0) if len(t) else \
         pd.Series(0.0, index=datas)
     eq = CAPITAL + np.cumsum(np.r_[0.0, t["pnl"].to_numpy()])
@@ -120,6 +133,25 @@ def metricas(pnls: list[float], trades, datas: list[date]) -> dict:
     return m
 
 
+def dias_extremos(barras: pd.DataFrame, datas: list[date], mult: float = 2.5) -> set:
+    """Pregões fora da curva, por regra objetiva (nunca a dedo): range do dia > `mult` × mediana do range
+    dos 20 pregões anteriores. Eleição, crise, circuit breaker caem aqui sem precisar nomear o evento."""
+    d = barras.groupby(barras.index.date).agg(h=("high", "max"), l=("low", "min"))
+    rng = d["h"] - d["l"]
+    ref = rng.shift(1).rolling(20, min_periods=10).median()
+    return {x for x in datas if x in rng.index and pd.notna(ref.get(x)) and rng[x] > mult * ref[x]}
+
+
+def robustez(diario: pd.Series, extremos: set) -> dict:
+    """Resultado sem os dias extremos do mercado e sem os 3 melhores/3 piores dias da própria estratégia."""
+    normais = diario[[d not in extremos for d in diario.index]]
+    ordenado = diario.sort_values()
+    aparado = ordenado.iloc[3:-3] if len(ordenado) > 6 else ordenado.iloc[0:0]
+    return {"dias_extremos": len(extremos), "liquido_dias_normais": round(float(normais.sum()), 2),
+            "liquido_aparado": round(float(aparado.sum()), 2),
+            "p_dias_normais": round(_p_bootstrap(normais.to_numpy()), 4)}
+
+
 def rodar(classe, params: dict, bloco: str, fila_mult: float = 1.0, slip_ticks: float = 1.0) -> dict:
     barras, datas = dados.janela(bloco)
     cfg = _config(fila_mult, slip_ticks)
@@ -129,7 +161,11 @@ def rodar(classe, params: dict, bloco: str, fila_mult: float = 1.0, slip_ticks: 
     trades = [t for t in res.trades if (t.entry_ts - BRT).date() in dentro]
     pnls, n_corr = _corrige(trades, est, barras, cfg)
     m = metricas(pnls, trades, datas)
-    m.update({"correcoes_barra_fill": n_corr, "zerado": res.wiped_out_at is not None,
+    t = operacoes(pnls, trades)
+    diario = t.groupby(t["entrada"].dt.date)["pnl"].sum().reindex(datas, fill_value=0.0) if len(t) else \
+        pd.Series(0.0, index=datas)
+    m.update(robustez(diario, dias_extremos(barras, datas)))
+    m.update({"regra": REGRA, "correcoes_barra_fill": n_corr, "zerado": res.wiped_out_at is not None,
               "recusadas_capital": int(getattr(res, "ordens_recusadas_por_capital", 0) or 0),
               "fila_qtd": round(cfg.queue_ahead_qty, 0), "fila_mult": fila_mult, "slip_ticks": slip_ticks})
     return m

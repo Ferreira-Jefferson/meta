@@ -68,15 +68,16 @@ def _linha(r) -> str:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bloco", choices=["is", "oos"], required=True)
+    from pesquisa.dados import BLOCOS
+    ap.add_argument("--bloco", choices=list(BLOCOS), required=True)
     ap.add_argument("--so", default="")
     ap.add_argument("--variante", default="")
     ap.add_argument("--fila", type=float, default=1.0)
     ap.add_argument("--slip", type=float, default=1.0)
     ap.add_argument("--sou-o-orquestrador", action="store_true")
     a = ap.parse_args()
-    if a.bloco == "oos" and not a.sou_o_orquestrador:
-        raise SystemExit("O OOS só é rodado pelo orquestrador, para a variante escolhida no IS.")
+    if a.bloco != "is" and not a.sou_o_orquestrador:
+        raise SystemExit("Só o IS é rodado por pesquisador; os outros blocos são do orquestrador, para a variante escolhida no IS.")
     nomes = [n for n in a.so.split(",") if n] or estrategias()
     unidades = []
     for n in nomes:
@@ -86,6 +87,14 @@ def main():
     workers = int(os.environ.get("PESQUISA_WORKERS", max(1, (os.cpu_count() or 2) - 1)))
     print(f"{len(unidades)} unidades em {workers} processos, bloco {a.bloco}, fila {a.fila}x, derrapagem {a.slip} tick",
           flush=True)
+    if workers == 1:  # sem pool: no Windows/Git Bash um pool de 1 quebrava (WinError 6) e não ganha nada
+        with CADERNO.open("a", encoding="utf-8") as cad:
+            for n, v in unidades:
+                r = _unidade(n, v, a.bloco, a.fila, a.slip)
+                cad.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+                cad.flush()
+                print(_linha(r), flush=True)
+        return
     with ProcessPoolExecutor(max_workers=workers) as pool, CADERNO.open("a", encoding="utf-8") as cad:
         futs = [pool.submit(_unidade, n, v, a.bloco, a.fila, a.slip) for n, v in unidades]
         for fut in as_completed(futs):

@@ -52,7 +52,8 @@ def _resumo_m(m):
         return None
     chaves = ["capital_final", "retorno_pct", "liquido", "maxdd_pct", "maxdd_rs", "lucro_dd", "fator_lucro",
               "win_pct", "breakeven_pct", "trades", "pregoes", "sem_trade", "meses_pos_pct", "pior_mes",
-              "pior_dia", "dias_abaixo_100", "sharpe_anual", "p_dia", "contratos_max", "correcoes_barra_fill"]
+              "pior_dia", "dias_abaixo_100", "sharpe_anual", "p_dia", "contratos_max", "correcoes_barra_fill",
+              "dias_extremos", "liquido_dias_normais", "liquido_aparado", "p_dias_normais"]
     return {k: m.get(k) for k in chaves}
 
 
@@ -71,9 +72,14 @@ def _mapa(titulo, nota, linhas_por, chave):
 
 
 def montar(status: str, rodada: int, log: str | None):
-    rs = [r for r in _ler() if r["fila_mult"] == 1.0 and r["slip_ticks"] == 1.0]
+    from pesquisa.base import REGRA
+    rs = [r for r in _ler() if r["fila_mult"] == 1.0 and r["slip_ticks"] == 1.0
+          and str(r["metricas"].get("regra", "")).startswith(REGRA.split(":")[0] + ":")]
     is_ = [r for r in rs if r["bloco"] == "is"]
-    oos = {(r["nome"], r["variante"]): r for r in rs if r["bloco"] == "oos"}
+    from pesquisa.dados import PESOS, VALIDACAO
+    from pesquisa.criterios import nota_validacao
+    outros = {(r["nome"], r["variante"], r["bloco"]): r for r in rs if r["bloco"] != "is"}
+    oos = {(n, v): r for (n, v, b), r in outros.items() if b == "oos"}
     por_nome = {}
     for r in is_:
         por_nome.setdefault(r["nome"], []).append(r)
@@ -85,12 +91,23 @@ def montar(status: str, rodada: int, log: str | None):
         o = oos.get((nome, esc["variante"]))
         e = {"nome": f"{nome} ({esc['variante']})", "tese": esc["tese"], "variantes": len(vs),
              "params": esc["params"], "is": _resumo_m(esc["metricas"]), "oos": _resumo_m(o["metricas"]) if o else None}
+        val = {b: outros[(nome, esc["variante"], b)]["metricas"] for b in VALIDACAO if (nome, esc["variante"], b) in outros}
+        e["blocos"] = [{"bloco": "is", **_resumo_m(esc["metricas"])}] + \
+            [{"bloco": b, **_resumo_m(val[b])} for b in VALIDACAO if b in val]
+        e["nota_validacao"], aprov_val = nota_validacao(val, PESOS)
         if aprov:
             metr_is_aprov.append(esc["metricas"])
             if o:
                 oos_lista.append((e, o["metricas"]))
                 f = falhas_oos(o["metricas"])
-                e["veredito"], e["motivo"] = ("aprovada", "") if not f else ("reprovada no OOS", "; ".join(f))
+                if f:
+                    e["veredito"], e["motivo"] = "reprovada no OOS", "; ".join(f)
+                elif aprov_val:
+                    e["veredito"], e["motivo"] = "aprovada", f"nota de validação {e['nota_validacao']:.2f}"
+                elif len(val) == len(VALIDACAO):
+                    e["veredito"], e["motivo"] = "reprovada na validação", f"nota {e['nota_validacao']:.2f} (mínimo 0,65 e 2026c positivo)"
+                else:
+                    e["veredito"], e["motivo"] = "confirmada no OOS · validação em andamento", f"{len(val)}/{len(VALIDACAO)} blocos"
             else:
                 e["veredito"], e["motivo"] = "passou no IS · OOS pendente", ""
         else:
@@ -99,7 +116,7 @@ def montar(status: str, rodada: int, log: str | None):
     if oos_lista:
         ok = _bh([m["p_dia"] for _, m in oos_lista])
         for (e, m), passa in zip(oos_lista, ok):
-            if e["veredito"] == "aprovada" and not passa:
+            if e["veredito"] != "reprovada no OOS" and not passa:
                 e["veredito"], e["motivo"] = "reprovada no OOS", "não sobrevive à correção por múltiplos testes"
     aprovadas = [e for e in ests if e["veredito"] == "aprovada"]
     antigo = json.loads(PAINEL.read_text(encoding="utf-8")) if PAINEL.exists() else {}
@@ -115,6 +132,7 @@ def montar(status: str, rodada: int, log: str | None):
     painel = {**antigo, "status": status, "atualizado": agora, "estrategias": ests, "mapas": mapas, "log": logs,
               "resumo": {"testadas": len(is_), "estrategias": len(por_nome),
                          "aprovadas_is": len(metr_is_aprov), "aprovadas_oos": len(aprovadas),
+                         "confirmadas_oos": sum(1 for e in ests if e["oos"] and e["veredito"] not in ("reprovada no OOS",)),
                          "melhor_oos": max((e["oos"]["capital_final"] for e in aprovadas), default=None),
                          "rodada": rodada}}
     PAINEL.write_text(json.dumps(painel, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -1,3 +1,5 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Trading LLM: backtester do WIN</title>
 <meta name="claude:search" content="Painel da pesquisa de estratégias do mini índice (WIN) em 2025 com capital inicial de R$ 1.000: ranking das estratégias com capital final, retorno, drawdown, fator de lucro e acerto nos blocos IS e OOS, mapas por dia da semana e horário, premissas de execução real e diário das rodadas. Abaixo, o pacote de código do projeto trading-llm.">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -64,6 +66,7 @@ pre{overflow-x:auto;background:var(--pan);padding:14px;border-radius:6px;font:13
 button{font:600 15px var(--f-body);min-height:44px;padding:0 18px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer}
 hr{border:0;border-top:2px solid var(--line);margin:8px 0 32px}
 </style>
+</head><body>
 <main>
 <section id="painel" aria-label="Painel da pesquisa">
   <div class="topo">
@@ -77,7 +80,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0 32px}
   <div class="kpis" id="p-kpis"></div>
   <div class="bloco">
     <h2>Ranking das estratégias</h2>
-    <p>Cada estratégia começa com R$ 1.000 no início do bloco, sem aporte e sem retirada. O número de contratos sai do caixa do momento, pela regra de margem da casa. Ordenado pelo resultado do OOS, depois pelo IS. A reserva (set–dez) não é tocada.</p>
+    <p>Cada estratégia começa com R$ 1.000 no início do bloco, sem aporte e sem retirada. Margem e perda no stop de no máximo 10% do caixa por operação. Cada estratégia mostra a variante escolhida no IS e, se ela passar, a confirmação no OOS e a validação em 2026 e 2024 (o período mais recente pesa mais). Sem extremos = resultado tirando os pregões fora da curva (range acima de 2,5× o normal). A reserva de 2025 (set–dez) não é tocada.</p>
     <div class="tab"><table id="p-rank"></table></div>
     <p class="leg">lucro/DD = líquido ÷ pior queda em R$. Sem trade = pregões em que a estratégia não operou (janela muito parada mede a restrição, não a estratégia). p = chance de a média diária ser zero ou negativa, por reamostragem de dias (abaixo de 0,10 passa). Acerto só indica vantagem acima do breakeven da própria estratégia.</p>
   </div>
@@ -103,9 +106,11 @@ const pct=v=>v==null?'—':br(v,1)+'%';
 const cls=v=>v==null?'':(v>0?'pos':v<0?'neg':'');
 const pill=v=>{const k=/aprov/i.test(v)?'aprovada':/reprov/i.test(v)?'reprovada':'teste';return `<span class="pill ${k}">${esc(v)}</span>`};
 
+const ROT={is:'IS · 2025 jan–abr',oos:'OOS · 2025 mai–ago','2026c':'2026 set–dez','2026b':'2026 mai–ago','2026a':'2026 jan–abr','2024c':'2024 set–dez','2024b':'2024 mai–ago','2024a':'2024 jan–abr'};
 function linha(m){
-  if(!m) return '<td>—</td>'.repeat(10);
+  if(!m) return '<td>—</td>'.repeat(11);
   return `<td class="${cls(m.liquido)}">${rs(m.capital_final)}</td><td class="${cls(m.retorno_pct)}">${pct(m.retorno_pct)}</td>`+
+  `<td class="${cls(m.liquido_dias_normais)}">${m.liquido_dias_normais==null?'—':rs(m.liquido_dias_normais)}</td>`+
   `<td>${pct(m.maxdd_pct)}</td><td>${br(m.lucro_dd)}</td><td>${br(m.fator_lucro)}</td><td>${pct(m.win_pct)}</td>`+
   `<td>${m.trades??'—'}</td><td>${m.sem_trade??'—'}/${m.pregoes??'—'}</td><td>${pct(m.meses_pos_pct)}</td><td>${m.p_dia==null?'—':br(m.p_dia,2)}</td>`;
 }
@@ -115,17 +120,19 @@ function render(p){
   const r=p.resumo||{};
   $('p-kpis').innerHTML=[
     [rs(p.capital_inicial),'capital inicial'],
-    [r.testadas??0,'estratégias testadas'],
+    [r.testadas??0,'variantes testadas'],
     [r.aprovadas_is??0,'passaram no IS'],
-    [r.aprovadas_oos??0,'confirmadas no OOS'],
-    [r.melhor_oos?rs(r.melhor_oos):'—','melhor capital final OOS'],
+    [r.confirmadas_oos??0,'confirmadas no OOS'],
+    [r.aprovadas_oos??0,'aprovadas na validação'],
     [r.rodada??0,'rodada atual']
   ].map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
-  const E=(p.estrategias||[]).slice().sort((a,b)=>((b.oos?.capital_final??-1e9)-(a.oos?.capital_final??-1e9))||((b.is?.capital_final??-1e9)-(a.is?.capital_final??-1e9)));
-  const head=`<thead><tr><th>Estratégia</th><th>Bloco</th><th>Capital final</th><th>Retorno</th><th>MaxDD</th><th>Lucro/DD</th><th>Fator lucro</th><th>Acerto</th><th>Trades</th><th>Sem trade</th><th>Meses +</th><th>p</th><th>Situação</th></tr></thead>`;
-  $('p-rank').innerHTML=head+'<tbody>'+(E.length?E.map(e=>
-    `<tr><td class="l" rowspan="2"><b>${esc(e.nome)}</b><span class="tese">${esc(e.tese)}</span></td><td>IS</td>${linha(e.is)}<td rowspan="2">${pill(e.veredito)}${e.motivo?`<span class="tese">${esc(e.motivo)}</span>`:''}</td></tr>`+
-    `<tr><td>OOS</td>${linha(e.oos)}</tr>`).join(''):`<tr><td colspan="13" class="l"><p class="vazio">A primeira rodada ainda está rodando. As estratégias aparecem aqui assim que o IS de cada uma termina.</p></td></tr>`)+'</tbody>';
+  const ordem=e=>/^aprovada/.test(e.veredito)?4:/confirmada/.test(e.veredito)?3:/validação/.test(e.veredito)?2:/OOS/.test(e.veredito)?1:0;
+  const E=(p.estrategias||[]).slice().sort((a,b)=>(ordem(b)-ordem(a))||((b.nota_validacao??0)-(a.nota_validacao??0))||((b.oos?.capital_final??-1e9)-(a.oos?.capital_final??-1e9))||((b.is?.capital_final??-1e9)-(a.is?.capital_final??-1e9)));
+  const head=`<thead><tr><th>Estratégia</th><th>Período</th><th>Capital final</th><th>Retorno</th><th>Sem extremos</th><th>MaxDD</th><th>Lucro/DD</th><th>Fator lucro</th><th>Acerto</th><th>Trades</th><th>Sem trade</th><th>Meses +</th><th>p</th><th>Situação</th></tr></thead>`;
+  $('p-rank').innerHTML=head+'<tbody>'+(E.length?E.map(e=>{
+    const B=(e.blocos&&e.blocos.length)?e.blocos:[{bloco:'is',...(e.is||{})}].concat(e.oos?[{bloco:'oos',...e.oos}]:[]);
+    return B.map((b,i)=>`<tr>${i?'':`<td class="l" rowspan="${B.length}"><b>${esc(e.nome)}</b><span class="tese">${esc(e.tese)}</span></td>`}<td class="l">${esc(ROT[b.bloco]||b.bloco)}</td>${linha(b)}${i?'':`<td rowspan="${B.length}">${pill(e.veredito)}${e.motivo?`<span class="tese">${esc(e.motivo)}</span>`:''}</td>`}</tr>`).join('');
+  }).join(''):`<tr><td colspan="14" class="l"><p class="vazio">A rodada ainda está rodando. As estratégias aparecem aqui assim que o IS de cada uma termina.</p></td></tr>`)+'</tbody>';
   $('p-mapas').innerHTML=(p.mapas||[]).map(m=>`<div class="bloco"><h3>${esc(m.titulo)}</h3>${m.nota?`<p>${esc(m.nota)}</p>`:''}<div class="tab"><table><thead><tr>${m.colunas.map((c,i)=>`<th${i?'':' class="l"'}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${m.linhas.map(l=>`<tr>${l.map((v,i)=>`<td class="${i?cls(typeof v==='number'?v:null):'l'}">${typeof v==='number'?br(v):esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('');
   $('p-prem').innerHTML=(p.premissas||[]).map(x=>`<li>${esc(x)}</li>`).join('');
   $('p-log').innerHTML=(p.log||[]).slice().reverse().map(l=>`<li><time>${esc(l.quando)}</time><span>${esc(l.texto)}</span></li>`).join('')||'<li><span class="vazio">Sem registros ainda.</span></li>';
@@ -137,3 +144,4 @@ const box=$('files');
 box.innerHTML=F.map(([n,d],i)=>`<section class="f"><h2>${n}</h2><p>${d}</p><div class="bar"><button id="c${i}">Copiar</button><a href="${n}">Abrir arquivo bruto</a></div><pre id="p${i}">Carregando…</pre></section>`).join('');
 F.forEach(([n],i)=>{fetch(n).then(r=>r.text()).then(t=>{$('p'+i).textContent=t;$('c'+i).onclick=e=>{navigator.clipboard.writeText(t).then(()=>e.target.textContent='Copiado',()=>e.target.textContent='Falhou')}}).catch(()=>$('p'+i).textContent='Não carregou.')});
 }</script>
+</body></html>
